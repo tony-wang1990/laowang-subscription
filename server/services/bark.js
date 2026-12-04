@@ -20,7 +20,7 @@ const sendBarkNotification = async (barkUrl, title, body) => {
             body: body,
             group: 'LaoWang订阅',
             icon: 'https://raw.githubusercontent.com/tony-wang1990/laowang-subscription/main/docs/images/logo.png'
-        });
+        }, { timeout: 10000 });
         console.log('Bark notification sent successfully');
         return true;
     } catch (error) {

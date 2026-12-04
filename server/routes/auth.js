@@ -8,7 +8,12 @@ const { JWT_SECRET: SECRET_KEY } = require('../config');
 
 // Login
 router.post('/login', (req, res) => {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
+
+    // 非字符串或空值直接 400：避免 bcrypt.compareSync 收到 undefined/数字时抛错变成 500
+    if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+        return res.status(400).json({ error: 'Username and password are required' });
+    }
 
     db.get('SELECT * FROM users WHERE username = ?', [username], (err, user) => {
         if (err) return res.status(500).json({ error: 'Database error' });
@@ -26,7 +31,14 @@ router.post('/login', (req, res) => {
 // 注意：首次启动 db.js 已自动创建随机口令的 admin 账号，因此正常部署下
 // 注册接口始终关闭；如需新建账号请登录后在数据库/管理流程中处理。
 router.post('/register', (req, res) => {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
+
+    if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+        return res.status(400).json({ error: 'Username and password are required' });
+    }
+    if (password.length < 8) {
+        return res.status(400).json({ error: '密码至少需要8个字符' });
+    }
 
     if (!username || !password) {
         return res.status(400).json({ error: 'Username and password are required' });
@@ -67,14 +79,14 @@ router.post('/change-password', (req, res) => {
     jwt.verify(token, SECRET_KEY, (err, decoded) => {
         if (err) return res.status(401).json({ error: 'Invalid token' });
 
-        const { currentPassword, newPassword } = req.body;
+        const { currentPassword, newPassword } = req.body || {};
 
-        if (!newPassword || newPassword.length < 8) {
+        if (typeof newPassword !== 'string' || !newPassword || newPassword.length < 8) {
             return res.status(400).json({ error: '新密码至少需要8个字符' });
         }
 
         // 改密必须提供并校验当前密码；不提供当前密码不得直接改密
-        if (!currentPassword) {
+        if (typeof currentPassword !== 'string' || !currentPassword) {
             return res.status(400).json({ error: '请提供当前密码' });
         }
 

@@ -617,6 +617,10 @@ const exportJSON = async () => {
     const res = await fetch('/api/subscriptions/export/json', {
       headers: { 'Authorization': `Bearer ${token}` }
     })
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      throw new Error(errData.error || `导出失败（HTTP ${res.status}）`)
+    }
     const data = await res.json()
     
     // 创建下载链接
@@ -665,6 +669,9 @@ const handleImport = async (event) => {
     })
     
     const result = await res.json()
+    if (!res.ok) {
+      throw new Error(result.error || `导入失败（HTTP ${res.status}）`)
+    }
     alert(`✅ ${result.message}`)
     fetchSubscriptions()
   } catch (e) {
@@ -752,11 +759,12 @@ const updateTime = () => {
 // 获取天气信息 (优先 wttr.in 获取实时温度，失败后降级到 vvhan)
 const fetchWeather = async () => {
   try {
-    // 1. 尝试 wttr.in (支持实时温度和访问者IP)
-    const res = await fetch('https://wttr.in/?format=j1&lang=zh-cn')
+    // 1. 尝试 wttr.in (支持实时温度和访问者IP)，8 秒超时避免无限挂起
+    const res = await fetch('https://wttr.in/?format=j1&lang=zh-cn', { signal: AbortSignal.timeout(8000) })
     if (res.ok) {
       const data = await res.json()
-      const current = data.current_condition[0]
+      const current = data.current_condition?.[0]
+      if (!current) throw new Error('Wttr.in returned unexpected data')
       let condition = current.weatherDesc[0].value
       if (current.lang_zh && current.lang_zh[0]) {
           condition = current.lang_zh[0].value
@@ -774,7 +782,7 @@ const fetchWeather = async () => {
     
     // 2. 降级尝试 vvhan (国内稳定源，仅提供高低温)
     try {
-      const res = await fetch('https://api.vvhan.com/api/weather')
+      const res = await fetch('https://api.vvhan.com/api/weather', { signal: AbortSignal.timeout(8000) })
       const data = await res.json()
       if (data.success && data.info) {
         weather.value = {
@@ -815,6 +823,10 @@ const fetchSubscriptions = async () => {
      const res = await fetch(`/api/subscriptions?${params.toString()}`, {
        headers: { 'Authorization': `Bearer ${token}` }
      })
+     if (!res.ok) {
+       const errData = await res.json().catch(() => ({}))
+       throw new Error(errData.error || `加载失败（HTTP ${res.status}）`)
+     }
      const data = await res.json()
      subscriptions.value = data.map(sub => ({
        ...sub,
@@ -898,6 +910,8 @@ const saveSubscription = async (formData) => {
 }
 
 const deleteSubscription = async (id) => {
+  const target = subscriptions.value.find(s => s.id === id)
+  if (!window.confirm(`确认删除订阅「${target?.name || id}」吗？删除后无法恢复。`)) return
   console.log('删除按钮被点击, ID:', id)
   
   try {
@@ -958,6 +972,9 @@ const toggleStatus = async (sub) => {
       if (index !== -1) {
         subscriptions.value[index].status = newStatus
       }
+    } else {
+      const errData = await res.json().catch(() => ({}))
+      alert('操作失败: ' + (errData.error || `HTTP ${res.status}`))
     }
   } catch (e) {
     alert('操作失败: ' + e.message)

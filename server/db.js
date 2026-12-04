@@ -50,7 +50,13 @@ function initDb() {
         return;
     }
 
-    const schema = fs.readFileSync(schemaPath, 'utf8');
+    let schema;
+    try {
+        schema = fs.readFileSync(schemaPath, 'utf8');
+    } catch (readErr) {
+        console.error('Failed to read schema file:', schemaPath, readErr.message);
+        return;
+    }
     db.exec(schema, (err) => {
         if (err) {
             console.error('Error initializing database schema:', err.message);
@@ -205,7 +211,9 @@ function createSampleData() {
                 // note -> notes
                 const cycleUnit = s.cycle === 'month' ? 'month' : (s.cycle === 'year' ? 'year' : 'day');
                 const cycleValue = 1;
-                stmt.run(s.name, s.category, s.expire_date, cycleUnit, cycleValue, s.remind_days, s.status, s.note);
+                stmt.run(s.name, s.category, s.expire_date, cycleUnit, cycleValue, s.remind_days, s.status, s.note, (runErr) => {
+                    if (runErr) console.error(`Failed to insert sample subscription "${s.name}":`, runErr.message);
+                });
             });
             stmt.finalize();
             console.log('Sample data created.');

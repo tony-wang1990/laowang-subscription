@@ -14,6 +14,9 @@ const startCronJob = () => {
 
     // 获取用户配置的 cron 表达式
     db.get('SELECT value FROM settings WHERE key = "cron_expression"', [], (err, row) => {
+        if (err) {
+            console.error('Failed to load cron expression, using default:', err.message);
+        }
         const cronExpression = (row && row.value) || defaultCron;
 
         // 验证 cron 表达式
@@ -61,6 +64,11 @@ const checkSubscriptions = () => {
 
             for (const sub of rows) {
                 const expireDate = new Date(sub.expire_date);
+                // 到期日非法（如脏数据）直接跳过，避免 NaN 比较导致静默漏提醒
+                if (Number.isNaN(expireDate.getTime())) {
+                    console.warn(`Skipping subscription with invalid expire_date: id=${sub.id} name=${sub.name}`);
+                    continue;
+                }
                 expireDate.setHours(0, 0, 0, 0);
 
                 const diffTime = expireDate - today;
@@ -115,7 +123,7 @@ ${urgencyEmoji} **订阅到期提醒**
         if (tgToken && tgChatId) {
             promises.push(
                 sendTelegramMessage(tgToken, tgChatId, message)
-                    .then(() => console.log(`✅ Telegram notification sent for ${sub.name}`))
+                    .then((ok) => console.log(ok ? `✅ Telegram notification sent for ${sub.name}` : `❌ Telegram failed for ${sub.name}: service returned false`))
                     .catch(e => console.error(`❌ Telegram failed for ${sub.name}:`, e.message))
             );
         }
@@ -129,7 +137,7 @@ ${urgencyEmoji} **订阅到期提醒**
             const body = `类型: ${sub.category || '无'} | 到期: ${sub.expire_date}`;
             promises.push(
                 sendBarkNotification(barkUrl, title, body)
-                    .then(() => console.log(`✅ Bark notification sent for ${sub.name}`))
+                    .then((ok) => console.log(ok ? `✅ Bark notification sent for ${sub.name}` : `❌ Bark failed for ${sub.name}: service returned false`))
                     .catch(e => console.error(`❌ Bark failed for ${sub.name}:`, e.message))
             );
         }
@@ -153,7 +161,7 @@ ${urgencyEmoji} **订阅到期提醒**
             };
             promises.push(
                 sendWebhookNotification(webhookUrl, payload)
-                    .then(() => console.log(`✅ Webhook notification sent for ${sub.name}`))
+                    .then((ok) => console.log(ok ? `✅ Webhook notification sent for ${sub.name}` : `❌ Webhook failed for ${sub.name}: service returned false`))
                     .catch(e => console.error(`❌ Webhook failed for ${sub.name}:`, e.message))
             );
         }
@@ -165,7 +173,7 @@ ${urgencyEmoji} **订阅到期提醒**
         if (wechatKey) {
             promises.push(
                 sendWechatNotification(wechatKey, message)
-                    .then(() => console.log(`✅ WeChat notification sent for ${sub.name}`))
+                    .then((ok) => console.log(ok ? `✅ WeChat notification sent for ${sub.name}` : `❌ WeChat failed for ${sub.name}: service returned false`))
                     .catch(e => console.error(`❌ WeChat failed for ${sub.name}:`, e.message))
             );
         }
@@ -219,4 +227,4 @@ const sendTestNotification = async (subscriptionId) => {
     });
 };
 
-module.exports = { startCronJob, triggerCheck, sendTestNotification };
+module.exports = { startCronJob, triggerCheck, sendTestNotification, checkSubscriptions };

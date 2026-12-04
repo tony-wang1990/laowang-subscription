@@ -19,6 +19,10 @@ const authenticate = (req, res, next) => {
 
 router.use(authenticate);
 
+// 到期日必须是 YYYY-MM-DD 且可解析，否则写库会触发 NOT NULL/脏数据问题
+const isValidDateString = (value) =>
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+
 // Get all subscriptions
 router.get('/', (req, res) => {
     const { search, category } = req.query;
@@ -38,7 +42,10 @@ router.get('/', (req, res) => {
     query += ' ORDER BY expire_date ASC';
 
     db.all(query, params, (err, rows) => {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) {
+            console.error('Failed to list subscriptions:', err.message);
+            return res.status(500).json({ error: 'Database error' });
+        }
         res.json(rows);
     });
 });
@@ -50,11 +57,15 @@ router.post('/', (req, res) => {
         name, category, expire_date, remind_days,
         cycle_value, cycle_unit, cycle, is_lunar, notes,
         price, currency, auto_renew, note
-    } = req.body;
+    } = req.body || {};
 
     if (!name || !expire_date) {
         console.error('Validation error: Missing name or expire_date');
         return res.status(400).json({ error: 'Name and expire_date are required' });
+    }
+
+    if (!isValidDateString(expire_date)) {
+        return res.status(400).json({ error: 'expire_date 必须是 YYYY-MM-DD 格式的有效日期' });
     }
 
     const sql = `
@@ -74,7 +85,7 @@ router.post('/', (req, res) => {
     db.run(sql, params, function (err) {
         if (err) {
             console.error('Database insertion error:', err.message);
-            return res.status(500).json({ error: err.message });
+            return res.status(500).json({ error: 'Database error' });
         }
         console.log('Subscription created with ID:', this.lastID);
         res.json({ id: this.lastID, ...req.body });
@@ -87,7 +98,16 @@ router.put('/:id', (req, res) => {
         name, category, expire_date, remind_days,
         cycle_value, cycle_unit, cycle, is_lunar, notes, status,
         price, currency, auto_renew, note
-    } = req.body;
+    } = req.body || {};
+
+    // 原写法无任何校验：缺 name/expire_date 会写 NULL 触发 NOT NULL 约束，
+    // 前端只收到 500 + 原始数据库报错；与 POST 保持同一校验口径
+    if (!name || !expire_date) {
+        return res.status(400).json({ error: 'Name and expire_date are required' });
+    }
+    if (!isValidDateString(expire_date)) {
+        return res.status(400).json({ error: 'expire_date 必须是 YYYY-MM-DD 格式的有效日期' });
+    }
 
     const sql = `
     UPDATE subscriptions SET
@@ -105,7 +125,10 @@ router.put('/:id', (req, res) => {
     ];
 
     db.run(sql, params, function (err) {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) {
+            console.error('Failed to update subscription:', err.message);
+            return res.status(500).json({ error: 'Database error' });
+        }
         if (this.changes === 0) return res.status(404).json({ error: 'Subscription not found' });
         res.json({ success: true });
     });
@@ -114,7 +137,10 @@ router.put('/:id', (req, res) => {
 // Delete subscription
 router.delete('/:id', (req, res) => {
     db.run('DELETE FROM subscriptions WHERE id = ? AND user_id = ?', [req.params.id, req.userId], function (err) {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) {
+            console.error('Failed to delete subscription:', err.message);
+            return res.status(500).json({ error: 'Database error' });
+        }
         if (this.changes === 0) return res.status(404).json({ error: 'Subscription not found' });
         res.json({ success: true });
     });
@@ -140,7 +166,10 @@ router.post('/:id/test', async (req, res) => {
 // 导出所有订阅 (JSON)
 router.get('/export/json', (req, res) => {
     db.all('SELECT * FROM subscriptions WHERE user_id = ?', [req.userId], (err, rows) => {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) {
+            console.error('Failed to export subscriptions:', err.message);
+            return res.status(500).json({ error: 'Database error' });
+        }
 
         const exportData = {
             version: '1.5.0',
@@ -170,7 +199,10 @@ router.get('/export/json', (req, res) => {
 // 导出为 CSV
 router.get('/export/csv', (req, res) => {
     db.all('SELECT * FROM subscriptions WHERE user_id = ?', [req.userId], (err, rows) => {
-        if (err) return res.status(500).json({ error: err.message });
+        if (err) {
+            console.error('Failed to export subscriptions:', err.message);
+            return res.status(500).json({ error: 'Database error' });
+        }
 
         const headers = ['名称', '分类', '到期日期', '提醒天数', '周期值', '周期单位', '价格', '货币', '自动续费', '状态', '备注'];
         const csvRows = [headers.join(',')];
@@ -219,7 +251,7 @@ router.post('/import/json', (req, res) => {
     `);
 
     subscriptions.forEach(sub => {
-        if (!sub.name || !sub.expire_date) {
+        if (!sub.name || !isValidDateString(sub.expire_date)) {
             failed++;
             return;
         }

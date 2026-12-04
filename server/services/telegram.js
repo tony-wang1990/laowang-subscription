@@ -12,7 +12,7 @@ const sendTelegramMessage = async (token, chatId, message) => {
             chat_id: chatId,
             text: message,
             parse_mode: 'Markdown'
-        });
+        }, { timeout: 10000 });
         return true;
     } catch (error) {
         console.error('Telegram send error:', error.message);

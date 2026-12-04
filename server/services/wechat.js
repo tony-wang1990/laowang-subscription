@@ -18,7 +18,7 @@ const sendWechatNotification = async (webhookKey, content) => {
             markdown: {
                 content: content
             }
-        });
+        }, { timeout: 10000 });
         console.log('WeChat notification sent successfully');
         return true;
     } catch (error) {

@@ -23,6 +23,7 @@ const sendEmailNotification = async (config, to, subject, content) => {
             host: config.host,
             port: config.port || 465,
             secure: config.secure !== false, // 默认 true
+            connectionTimeout: 10000, // SMTP 连接超时，避免测试接口无限挂起
             auth: {
                 user: config.user,
                 pass: config.pass
