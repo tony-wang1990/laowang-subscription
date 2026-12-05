@@ -88,9 +88,9 @@ If this project saves you from a missed renewal, please consider giving it a ⭐
 
 ## 🌐 Live Demo
 
-> 🚧 **The public demo site is being prepared — stay tuned.**
+> 🌐 **Live demo: [https://sub-mgr.199060.xyz](https://sub-mgr.199060.xyz)** (preloaded with demo data — try every feature right away; demo data is for trying only, do not enter real keys in the demo instance)
 >
-> Until it is online, you can spin up a demo instance with sample data locally in 30 seconds:
+> You can also spin up a demo instance with sample data locally in 30 seconds:
 
 ```bash
 docker run -d \
